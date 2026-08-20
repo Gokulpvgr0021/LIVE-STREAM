@@ -80,7 +80,7 @@
 <body>
 
     <header>
-        <div class="logo"><i class="fas fa-tv"></i> PVGR <span>M3U PARSER</span></div>
+        <div class="logo"><i class="fas fa-tv"></i> PVGR <span>LIVE PLATFORM</span></div>
         <div style="font-size: 14px; color: #a0a0b0; font-weight: bold;"><i class="fas fa-satellite-dish"></i> Universal Player</div>
     </header>
 
@@ -107,6 +107,265 @@
             
             <div class="channel-info">
                 <div style="flex: 1; overflow: hidden;">
+                    <div class="channel-title">
+                        <span id="current-ch-num" style="color: #a0a0b0; margin-right: 5px;"></span>
+                        <span id="current-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">No Channel Selected</span>
+                    </div>
+                    <div id="current-desc" style="color: #a0a0b0; font-size: 14px;">Loading initial playlist...</div>
+                </div>
+                <button class="btn btn-secondary" onclick="toggleFullScreen()"><i class="fas fa-expand"></i> Fullscreen</button>
+            </div>
+        </div>
+
+        <!-- Sidebar / Channel Guide -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <div><i class="fas fa-list-ul"></i> Channel Guide</div>
+                <div style="font-size: 12px; color: #a0a0b0;" id="channel-count">0 Channels</div>
+            </div>
+            <div class="search-box">
+                <input type="text" id="search-bar" placeholder="Search channels..." onkeyup="filterChannels()">
+            </div>
+            <div class="channel-list" id="channel-grid">
+                <div class="msg-text"><i class="fas fa-spinner fa-spin"></i> Initializing network...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let hls = null;
+        let channels = [];
+        const channelGrid = document.getElementById('channel-grid');
+        const nativePlayer = document.getElementById('native-player');
+        
+        // --- 1. PARSE LOGIC ---
+        // Converts raw M3U text into structured data
+        function parseM3U(text) {
+            const lines = text.split('\n');
+            let parsedChannels = [];
+            let currentChannel = null;
+            let chNumCounter = 1; // Start channel numbers at 1
+
+            for (let i = 0; i < lines.length; i++) {
+                let line = lines[i].trim();
+                if (line === '') continue;
+
+                if (line.startsWith('#EXTINF:')) {
+                    // Extract Name (After the last comma)
+                    const nameMatch = line.split(',').pop().trim();
+                    // Extract Logo
+                    const logoMatch = line.match(/tvg-logo="([^"]+)"/);
+                    // Extract Group
+                    const groupMatch = line.match(/group-title="([^"]+)"/);
+                    
+                    currentChannel = {
+                        id: parsedChannels.length,
+                        chNum: chNumCounter++,
+                        name: nameMatch || "Unknown Channel",
+                        category: groupMatch ? groupMatch[1] : "General",
+                        logoUrl: logoMatch ? logoMatch[1] : null,
+                        streamUrl: ""
+                    };
+                } else if ((line.startsWith('http') || line.endsWith('.m3u8')) && currentChannel) {
+                    currentChannel.streamUrl = line;
+                    parsedChannels.push(currentChannel);
+                    currentChannel = null; // Reset
+                }
+            }
+            return parsedChannels;
+        }
+
+        // --- 2. LOAD FROM URL ---
+        async function fetchM3UFromUrl() {
+            const url = document.getElementById('m3u-url').value.trim();
+            if(!url) return alert("Please enter a valid URL");
+            
+            channelGrid.innerHTML = `<div class="msg-text"><i class="fas fa-spinner fa-spin"></i> Fetching and parsing playlist...</div>`;
+            
+            try {
+                // Using CORS proxy to prevent browser blocks
+                const proxyUrl = "https://api.allorigins.win/raw?url=";
+                const response = await fetch(proxyUrl + encodeURIComponent(url));
+                if (!response.ok) throw new Error("Network response was not ok");
+                
+                const text = await response.text();
+                channels = parseM3U(text);
+                
+                if(channels.length > 0) {
+                    renderChannels();
+                    tuneChannel(0); // Auto play first channel
+                } else {
+                    channelGrid.innerHTML = `<div class="msg-text"><i class="fas fa-times-circle"></i> No playable channels found in this URL.</div>`;
+                }
+            } catch (error) {
+                console.error(error);
+                channelGrid.innerHTML = `<div class="msg-text" style="color:#e50914;"><i class="fas fa-exclamation-triangle"></i> Error fetching URL. Ensure the link is public and valid.</div>`;
+            }
+        }
+
+        // --- 3. LOAD FROM FILE ---
+        function loadM3UFromFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            channelGrid.innerHTML = `<div class="msg-text"><i class="fas fa-spinner fa-spin"></i> Parsing uploaded file...</div>`;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                channels = parseM3U(text);
+                
+                if(channels.length > 0) {
+                    renderChannels();
+                    tuneChannel(0);
+                } else {
+                    channelGrid.innerHTML = `<div class="msg-text"><i class="fas fa-times-circle"></i> No playable channels found in this file.</div>`;
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // --- 4. RENDER UI ---
+        function renderChannels() {
+            channelGrid.innerHTML = '';
+            document.getElementById('channel-count').innerText = `${channels.length} Channels`;
+
+            // Render up to 500 at a time to prevent browser freezing if list is massive
+            const renderLimit = Math.min(channels.length, 500); 
+            
+            for(let i = 0; i < renderLimit; i++) {
+                const channel = channels[i];
+                const card = document.createElement('div');
+                card.className = 'channel-card';
+                card.id = `channel-${channel.id}`;
+                card.setAttribute('data-name', channel.name.toLowerCase()); // For searching
+                card.onclick = () => tuneChannel(channel.id);
+                
+                let iconHtml = channel.logoUrl 
+                    ? `<img src="${channel.logoUrl}" alt="logo" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';"><i class="fas fa-tv" style="display:none;"></i>` 
+                    : `<i class="fas fa-tv"></i>`;
+
+                card.innerHTML = `
+                    <div class="ch-num-badge">${channel.chNum}</div>
+                    <div class="channel-icon">${iconHtml}</div>
+                    <div style="flex: 1; overflow: hidden;">
+                        <div style="font-weight:bold; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;">${channel.name}</div>
+                        <div class="c-category">${channel.category}</div>
+                    </div>
+                `;
+                channelGrid.appendChild(card);
+            }
+            
+            if(channels.length > 500) {
+                channelGrid.innerHTML += `<div class="msg-text">Showing first 500 channels. Use search to find others.</div>`;
+            }
+        }
+
+        // --- 5. SEARCH LOGIC ---
+        function filterChannels() {
+            const query = document.getElementById('search-bar').value.toLowerCase();
+            const cards = document.querySelectorAll('.channel-card');
+            cards.forEach(card => {
+                const name = card.getAttribute('data-name');
+                if(name.includes(query)) card.style.display = 'flex';
+                else card.style.display = 'none';
+            });
+        }
+
+        // --- 6. PLAYER LOGIC ---
+        function tuneChannel(id) {
+            document.querySelectorAll('.channel-card').forEach(c => c.classList.remove('active'));
+            const activeCard = document.getElementById(`channel-${id}`);
+            if(activeCard) {
+                activeCard.classList.add('active');
+                activeCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+            
+            const channel = channels.find(c => c.id === id);
+            if(!channel) return;
+            
+            // Clean up previous HLS instance
+            if (hls) { 
+                hls.destroy(); 
+                if(hls.url === channel.streamUrl) return; // Prevent double clicking same channel
+            }
+            
+            nativePlayer.pause();
+            nativePlayer.removeAttribute('src'); // Clear previous source
+            nativePlayer.load();
+
+            // Setup HLS Playback
+            if (Hls.isSupported()) {
+                hls = new Hls({ maxBufferLength: 30, liveSyncDuration: 3 });
+                hls.loadSource(channel.streamUrl);
+                hls.attachMedia(nativePlayer);
+                hls.on(Hls.Events.MANIFEST_PARSED, function() { 
+                    nativePlayer.play().catch(e => console.log("Autoplay blocked", e)); 
+                });
+                hls.on(Hls.Events.ERROR, function(event, data) {
+                    if(data.fatal) {
+                        console.error("HLS Error:", data);
+                        document.getElementById('current-desc').innerHTML = `<span style="color:#e50914;"><i class="fas fa-exclamation-triangle"></i> Stream is offline or blocked by CORS.</span>`;
+                    }
+                });
+            } 
+            // Fallback for Safari (Native HLS Support)
+            else if (nativePlayer.canPlayType('application/vnd.apple.mpegurl')) {
+                nativePlayer.src = channel.streamUrl;
+                nativePlayer.play();
+            }
+
+            // Update Info Panel
+            document.getElementById('current-ch-num').innerText = `CH ${channel.chNum}`;
+            document.getElementById('current-title').innerHTML = `${channel.name} <span class="live-badge">LIVE</span>`;
+            document.getElementById('current-desc').innerText = `Category: ${channel.category}`;
+        }
+
+        // FULLSCREEN
+        function toggleFullScreen() {
+            const vidContainer = document.getElementById('vid-container');
+            if (!document.fullscreenElement) { vidContainer.requestFullscreen().catch(err => console.log(err)); } 
+            else { document.exitFullscreen(); }
+        }
+
+        // REMOTE CONTROL OSD LOGIC
+        let channelInput = ""; let inputTimer = null; const osd = document.getElementById('osd');
+        document.addEventListener('keydown', (e) => {
+            if(e.key >= '0' && e.key <= '9' && channels.length > 0) {
+                // Prevent typing in search bar from triggering channel change
+                if(document.activeElement.id === 'search-bar' || document.activeElement.id === 'm3u-url') return;
+                
+                channelInput += e.key; 
+                osd.innerText = "CH " + channelInput; 
+                osd.style.display = "block"; 
+                osd.style.color = "#2ecc71";
+                
+                clearTimeout(inputTimer);
+                inputTimer = setTimeout(() => {
+                    const found = channels.find(c => c.chNum == parseInt(channelInput));
+                    if(found) { 
+                        tuneChannel(found.id); 
+                        osd.style.display = "none"; 
+                    } else { 
+                        osd.innerText = "INVALID CH"; 
+                        osd.style.color = "#e50914"; 
+                        setTimeout(() => osd.style.display = "none", 1500); 
+                    }
+                    channelInput = "";
+                }, 1500);
+            }
+        });
+
+        // --- APP INITIALIZATION ---
+        window.onload = () => {
+            // Automatically insert the specific URL and fetch it on startup
+            const defaultUrl = "https://bit.ly/TamilTechCentral-TV-Link";
+            document.getElementById('m3u-url').value = defaultUrl;
+            fetchM3UFromUrl();
+        };
+    </script>
+</body>
+</html>
                     <div class="channel-title">
                         <span id="current-ch-num" style="color: #a0a0b0; margin-right: 5px;"></span>
                         <span id="current-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">No Channel Selected</span>
