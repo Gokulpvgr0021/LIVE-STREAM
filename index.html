@@ -5,58 +5,47 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TVGR Live Network</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- HLS.js Library for Direct Play Streams -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         body { background-color: #0f0f13; color: #ffffff; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
         
-        /* Header */
-        header { background-color: #1c1c24; padding: 20px 30px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2d2d3a; box-shadow: 0 4px 10px rgba(0,0,0,0.5); z-index: 10; }
+        header { background-color: #1c1c24; padding: 20px 30px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2d2d3a; z-index: 10; }
         .logo { font-size: 24px; font-weight: 900; letter-spacing: 2px; color: #e50914; display: flex; align-items: center; gap: 10px; }
         .logo span { color: #fff; }
         .time-display { font-size: 14px; color: #a0a0b0; font-weight: bold; }
 
-        /* Main App Area */
         .app-container { display: flex; flex: 1; overflow: hidden; }
-
-        /* Left: Video Player */
         .player-section { flex: 1; display: flex; flex-direction: column; padding: 20px; background: #000; position: relative; }
-        .video-container { flex: 1; width: 100%; border-radius: 12px; overflow: hidden; background-color: #111; position: relative; box-shadow: 0 10px 30px rgba(0,0,0,0.8); border: 2px solid #2d2d3a; }
-        iframe { width: 100%; height: 100%; border: none; }
+        .video-container { flex: 1; width: 100%; border-radius: 12px; overflow: hidden; background-color: #111; position: relative; border: 2px solid #2d2d3a; }
+        
+        iframe, video { width: 100%; height: 100%; border: none; position: absolute; top: 0; left: 0; }
+        video { object-fit: cover; background: #000; }
         
         .channel-info { margin-top: 20px; padding: 20px; background: #1c1c24; border-radius: 12px; border: 1px solid #2d2d3a; display: flex; justify-content: space-between; align-items: center;}
         .channel-title { font-size: 22px; font-weight: bold; margin-bottom: 5px; display: flex; align-items: center; gap: 10px; }
-        .live-badge { background: #e50914; color: white; font-size: 11px; padding: 3px 8px; border-radius: 4px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; animation: pulse 2s infinite; }
+        .live-badge { background: #e50914; color: white; font-size: 11px; padding: 3px 8px; border-radius: 4px; font-weight: bold; animation: pulse 2s infinite; }
         @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
-        .channel-desc { color: #a0a0b0; font-size: 14px; }
         
-        /* Fullscreen & External Buttons */
-        .controls-right { display: flex; gap: 10px; }
         .btn { background: #2d2d3a; color: white; border: none; padding: 10px 15px; border-radius: 8px; font-weight: bold; cursor: pointer; transition: 0.2s; display: flex; align-items: center; gap: 8px; text-decoration: none;}
         .btn:hover { background: #e50914; }
 
-        /* Right: Channel Guide */
         .sidebar { width: 350px; background-color: #15151a; border-left: 1px solid #2d2d3a; display: flex; flex-direction: column; }
-        .sidebar-header { padding: 20px; border-bottom: 1px solid #2d2d3a; font-weight: bold; font-size: 18px; display: flex; align-items: center; gap: 10px; }
-        
+        .sidebar-header { padding: 20px; border-bottom: 1px solid #2d2d3a; font-weight: bold; font-size: 18px; display: flex; justify-content: space-between; align-items: center;}
         .channel-list { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
         .channel-list::-webkit-scrollbar { width: 8px; }
         .channel-list::-webkit-scrollbar-thumb { background: #2d2d3a; border-radius: 4px; }
-
-        .channel-card { background: #1c1c24; border: 1px solid #2d2d3a; border-radius: 10px; padding: 12px; display: flex; align-items: center; gap: 15px; cursor: pointer; transition: all 0.2s ease; position: relative;}
-        .channel-card:hover { background: #2a2a36; transform: translateX(-5px); border-color: #e50914; }
-        .channel-card.active { background: #2a2a36; border-left: 4px solid #e50914; }
         
-        .ch-num-badge { position: absolute; top: -8px; left: -8px; background: #e50914; color: white; font-size: 10px; font-weight: bold; padding: 4px 8px; border-radius: 10px; border: 2px solid #1c1c24;}
-        
-        .channel-icon { width: 50px; height: 50px; background: #000; border-radius: 8px; display: flex; justify-content: center; align-items: center; font-size: 20px; color: #fff; flex-shrink: 0; box-shadow: inset 0 0 10px rgba(255,255,255,0.1); }
-        .channel-details { flex: 1; overflow: hidden; }
-        .c-name { font-weight: bold; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
-        .c-category { font-size: 12px; color: #a0a0b0; background: #111; padding: 2px 6px; border-radius: 4px; display: inline-block; }
+        .channel-card { background: #1c1c24; border: 1px solid #2d2d3a; border-radius: 10px; padding: 12px; display: flex; align-items: center; gap: 15px; cursor: pointer; position: relative;}
+        .channel-card:hover, .channel-card.active { background: #2a2a36; border-color: #e50914; }
+        .channel-card.active { border-left: 4px solid #e50914; }
+        .ch-num-badge { position: absolute; top: -8px; left: -8px; background: #e50914; font-size: 10px; padding: 4px 8px; border-radius: 10px; font-weight: bold;}
+        .channel-icon { width: 50px; height: 50px; background: #000; border-radius: 8px; display: flex; justify-content: center; align-items: center; font-size: 20px; flex-shrink: 0;}
+        .c-category { font-size: 12px; color: #a0a0b0; background: #111; padding: 2px 6px; border-radius: 4px; display: inline-block; margin-top: 4px;}
 
-        /* TV Remote OSD (On Screen Display) */
         .osd-display { position: absolute; top: 40px; right: 40px; font-size: 45px; font-weight: 900; color: #2ecc71; text-shadow: 2px 2px 10px rgba(0,0,0,0.8); z-index: 100; display: none; }
 
-        /* Mobile Adjustments */
         @media (max-width: 900px) {
             .app-container { flex-direction: column; }
             .player-section { flex: none; height: 50vh; padding: 10px; }
@@ -75,65 +64,55 @@
     </header>
 
     <div class="app-container">
-        <!-- Video Player Area -->
         <div class="player-section">
             <div id="osd" class="osd-display">CH --</div>
             <div class="video-container" id="vid-container">
-                <iframe id="tv-player" src="" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+                <iframe id="iframe-player" src="" allow="autoplay; encrypted-media; fullscreen" style="display: none;"></iframe>
+                <video id="native-player" controls autoplay style="display: none;"></video>
             </div>
             
             <div class="channel-info">
                 <div>
-                    <div class="channel-title">
-                        <span id="current-ch-num" style="color: #a0a0b0; margin-right: 5px;"></span>
-                        <span id="current-title">Select a Channel</span>
-                        <span class="live-badge">LIVE</span>
-                    </div>
-                    <div class="channel-desc" id="current-desc">Choose a channel from the guide to start watching.</div>
+                    <div class="channel-title"><span id="current-ch-num" style="color: #a0a0b0; margin-right: 5px;"></span><span id="current-title">Select a Channel</span></div>
+                    <div id="current-desc" style="color: #a0a0b0; font-size: 14px;"></div>
                 </div>
-                <div class="controls-right">
-                    <a id="external-link" href="#" target="_blank" class="btn" style="display: none;"><i class="fas fa-external-link-alt"></i> Fix Stream</a>
+                <div style="display: flex; gap: 10px;">
+                    <a id="external-link" href="#" target="_blank" class="btn" style="display: none;"><i class="fas fa-external-link-alt"></i> Open Web</a>
                     <button class="btn" onclick="toggleFullScreen()"><i class="fas fa-expand"></i> Fullscreen</button>
                 </div>
             </div>
         </div>
 
-        <!-- Channel Guide -->
         <div class="sidebar">
-            <div class="sidebar-header">
-                <i class="fas fa-list-ul"></i> Channel Guide
-            </div>
-            <p style="padding: 0 20px; font-size: 12px; color: #a0a0b0;">Type numbers on your keyboard or remote to switch channels.</p>
-            <div class="channel-list" id="channel-grid">
-                <!-- Channels injected by JavaScript -->
-            </div>
+            <div class="sidebar-header"><div><i class="fas fa-list-ul"></i> Channel Guide</div></div>
+            <div class="channel-list" id="channel-grid"></div>
         </div>
     </div>
 
     <script>
-        // Real Time Clock
-        setInterval(() => {
-            document.getElementById('clock').innerText = new Date().toLocaleTimeString('en-IN');
-        }, 1000);
+        // Clock
+        setInterval(() => { document.getElementById('clock').innerText = new Date().toLocaleTimeString('en-IN'); }, 1000);
 
-        // CHANNEL DATABASE WITH CHANNEL NUMBERS
+        let hls = null;
+
+        // CHANNEL DATABASE WITH REAL LINKS
         const channels = [
-            { id: 0, chNum: 101, name: "Puthiya Thalaimurai", category: "News (Tamil)", ytChannelId: "UC1o_o2n0T2Yh0N7uF7R558w", icon: "fa-newspaper", desc: "24/7 Live Tamil News Broadcasting." },
-            { id: 1, chNum: 102, name: "Polimer News", category: "News (Tamil)", ytChannelId: "UCykwehrV4CHz8MDFU_oE85A", icon: "fa-globe", desc: "Latest news, breaking stories, and updates." },
-            { id: 2, chNum: 103, name: "Thanthi TV", category: "News (Tamil)", ytChannelId: "UCptzL_XNka_A-Nf-rT8sKww", icon: "fa-bolt", desc: "Live news coverage and political debates." },
-            { id: 3, chNum: 104, name: "NASA Live", category: "Science", ytChannelId: "UCLA_DiR1FfKNvjuUpBHmylQ", icon: "fa-rocket", desc: "Direct feed from the ISS." },
+            // YouTube Live Embeds (Very Reliable)
+            { id: 0, chNum: 101, name: "Puthiya Thalaimurai", category: "News", ytChannelId: "UC1o_o2n0T2Yh0N7uF7R558w", icon: "fa-newspaper", desc: "YouTube Live: 24/7 Tamil News." },
+            { id: 1, chNum: 102, name: "Polimer News", category: "News", ytChannelId: "UCykwehrV4CHz8MDFU_oE85A", icon: "fa-globe", desc: "YouTube Live: Breaking news." },
             
-            // YUPPTV CHANNEL (Custom Web Link)
-            { id: 4, chNum: 105, name: "YuppTV Tamil News", category: "Web Stream", url: "https://www.yupptv.com/channels/news-tamil/live", icon: "fa-satellite-dish", desc: "YuppTV Official Live Feed. Automatically opens in Full Screen.", autoFullScreen: true }
+            // Raw .m3u8 Direct Streams (Native Player)
+            { id: 2, chNum: 103, name: "Red Bull TV", category: "Sports (Direct)", streamUrl: "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8", icon: "fa-biking", desc: "Direct M3U8 Play: Extreme sports globally." },
+            { id: 3, chNum: 104, name: "Bloomberg Global", category: "Finance (Direct)", streamUrl: "https://live.bloomberg.tv/hls/live/2056269/us_en/master.m3u8", icon: "fa-chart-line", desc: "Direct M3U8 Play: Global financial news." },
+            
+            // Standard Web Links
+            { id: 4, chNum: 105, name: "YuppTV Tamil News", category: "Web Stream", url: "https://www.yupptv.com/channels/news-tamil/live", icon: "fa-satellite-dish", desc: "YuppTV Official Web Player.", autoFullScreen: true }
         ];
 
         const channelGrid = document.getElementById('channel-grid');
-        const player = document.getElementById('tv-player');
-        const titleEl = document.getElementById('current-title');
-        const numEl = document.getElementById('current-ch-num');
-        const descEl = document.getElementById('current-desc');
+        const iframePlayer = document.getElementById('iframe-player');
+        const nativePlayer = document.getElementById('native-player');
         const externalBtn = document.getElementById('external-link');
-        const vidContainer = document.getElementById('vid-container');
 
         // Render Channels
         channels.forEach(channel => {
@@ -141,12 +120,11 @@
             card.className = 'channel-card';
             card.id = `channel-${channel.id}`;
             card.onclick = () => tuneChannel(channel.id);
-            
             card.innerHTML = `
                 <div class="ch-num-badge">${channel.chNum}</div>
                 <div class="channel-icon"><i class="fas ${channel.icon}"></i></div>
-                <div class="channel-details">
-                    <div class="c-name">${channel.name}</div>
+                <div style="flex: 1; overflow: hidden;">
+                    <div style="font-weight:bold; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;">${channel.name}</div>
                     <div class="c-category">${channel.category}</div>
                 </div>
             `;
@@ -160,77 +138,67 @@
             
             const channel = channels.find(c => c.id === id);
             
-            // Check if it is a standard YouTube channel or a custom Web Link like YuppTV
+            if (hls) { hls.destroy(); }
+            nativePlayer.pause();
+            externalBtn.style.display = "none";
+            
             if (channel.ytChannelId) {
-                player.src = `https://www.youtube.com/embed/live_stream?channel=${channel.ytChannelId}&autoplay=1&mute=0`;
-                externalBtn.style.display = "none";
+                // YouTube Embed
+                nativePlayer.style.display = "none";
+                iframePlayer.style.display = "block";
+                iframePlayer.src = `https://www.youtube.com/embed/live_stream?channel=${channel.ytChannelId}&autoplay=1&mute=0&rel=0`;
             } else if (channel.url) {
-                player.src = channel.url;
+                // Regular Web URL (Like YuppTV)
+                nativePlayer.style.display = "none";
+                iframePlayer.style.display = "block";
+                iframePlayer.src = channel.url;
                 externalBtn.href = channel.url;
-                externalBtn.style.display = "flex"; // Show fallback button if YuppTV blocks iframe
+                externalBtn.style.display = "flex";
+            } else if (channel.streamUrl) {
+                // Direct .m3u8 Stream
+                iframePlayer.style.display = "none";
+                iframePlayer.src = "";
+                nativePlayer.style.display = "block";
+                
+                if (Hls.isSupported()) {
+                    hls = new Hls();
+                    hls.loadSource(channel.streamUrl);
+                    hls.attachMedia(nativePlayer);
+                    hls.on(Hls.Events.MANIFEST_PARSED, function() { nativePlayer.play(); });
+                } else if (nativePlayer.canPlayType('application/vnd.apple.mpegurl')) {
+                    nativePlayer.src = channel.streamUrl; nativePlayer.play();
+                }
             }
 
-            numEl.innerText = `CH ${channel.chNum}`;
-            titleEl.innerHTML = `${channel.name} <span class="live-badge">LIVE</span>`;
-            descEl.innerText = channel.desc;
+            document.getElementById('current-ch-num').innerText = `CH ${channel.chNum}`;
+            document.getElementById('current-title').innerHTML = `${channel.name} <span class="live-badge">LIVE</span>`;
+            document.getElementById('current-desc').innerText = channel.desc;
 
-            // Automatically request fullscreen if the channel settings ask for it (like Channel 105)
-            if(channel.autoFullScreen) {
-                setTimeout(() => toggleFullScreen(), 500); 
-            }
+            if(channel.autoFullScreen) { setTimeout(() => toggleFullScreen(), 1000); }
         }
 
-        // FULLSCREEN LOGIC
         function toggleFullScreen() {
-            if (!document.fullscreenElement) {
-                if (vidContainer.requestFullscreen) {
-                    vidContainer.requestFullscreen().catch(err => console.log(err));
-                }
-            } else {
-                if (document.exitFullscreen) {
-                    document.exitFullscreen();
-                }
-            }
+            const vidContainer = document.getElementById('vid-container');
+            if (!document.fullscreenElement) { vidContainer.requestFullscreen().catch(err => console.log(err)); } 
+            else { document.exitFullscreen(); }
         }
 
-        // REMOTE CONTROL OSD LOGIC
-        let channelInput = "";
-        let inputTimer = null;
-        const osd = document.getElementById('osd');
-
+        // Remote OSD Logic
+        let channelInput = ""; let inputTimer = null; const osd = document.getElementById('osd');
         document.addEventListener('keydown', (e) => {
-            // Listen for number keys 0-9
             if(e.key >= '0' && e.key <= '9') {
-                channelInput += e.key;
-                
-                // Show the green numbers on the TV screen
-                osd.innerText = "CH " + channelInput;
-                osd.style.display = "block";
-                osd.style.color = "#2ecc71"; // Reset color to green
-                
+                channelInput += e.key; osd.innerText = "CH " + channelInput; osd.style.display = "block"; osd.style.color = "#2ecc71";
                 clearTimeout(inputTimer);
-                
-                // Wait 1.5 seconds after the last button press to tune the channel
                 inputTimer = setTimeout(() => {
-                    const foundChannel = channels.find(c => c.chNum == parseInt(channelInput));
-                    
-                    if(foundChannel) {
-                        tuneChannel(foundChannel.id);
-                        osd.style.display = "none";
-                    } else {
-                        osd.innerText = "INVALID CH";
-                        osd.style.color = "#e50914"; // Turn red for error
-                        setTimeout(() => osd.style.display = "none", 1500);
-                    }
-                    channelInput = ""; // Reset input
+                    const found = channels.find(c => c.chNum == parseInt(channelInput));
+                    if(found) { tuneChannel(found.id); osd.style.display = "none"; } 
+                    else { osd.innerText = "INVALID CH"; osd.style.color = "#e50914"; setTimeout(() => osd.style.display = "none", 1500); }
+                    channelInput = "";
                 }, 1500);
             }
         });
 
-        // Auto-tune to the first channel on load
-        window.onload = () => {
-            tuneChannel(0);
-        };
+        window.onload = () => tuneChannel(0);
     </script>
 </body>
 </html>
